@@ -23,7 +23,7 @@ const words = {
     demo: 'Enter your own figures. Live account data requires official platform API access.',
     saved: 'Saved in this browser', language: 'ភាសាខ្មែរ', remove: 'Remove',
     captionHint: 'Your caption ideas will appear here.', generated: 'Suggested caption',
-    connect: 'Not connected', status: 'Status'
+    connect: 'Not connected', status: 'Status', connections: 'Official account connections', apiUrl: 'Backend server URL', saveUrl: 'Save server URL', check: 'Refresh status', connectNow: 'Connect account', configured: 'Ready to connect', missingConfig: 'Server setup needed', connectionHelp: 'Connect through each platform official authorization page. App secrets stay on the server.'
   },
   km: {
     subtitle: 'រៀបចំ ផ្សព្វផ្សាយ និងតាមដានកំណើនបណ្ដាញសង្គមរបស់អ្នក។',
@@ -39,7 +39,7 @@ const words = {
     demo: 'សូមបញ្ចូលស្ថិតិរបស់អ្នក។ ទិន្នន័យផ្ទាល់ត្រូវការភ្ជាប់ API ផ្លូវការរបស់វេទិកា។',
     saved: 'រក្សាទុកក្នុងកម្មវិធីរុករកនេះ', language: 'English', remove: 'លុប',
     captionHint: 'គំនិត Caption នឹងបង្ហាញនៅទីនេះ។', generated: 'Caption ស្នើ',
-    connect: 'មិនទាន់ភ្ជាប់', status: 'ស្ថានភាព'
+    connect: 'មិនទាន់ភ្ជាប់', status: 'ស្ថានភាព', connections: 'ភ្ជាប់គណនីផ្លូវការ', apiUrl: 'អាសយដ្ឋាន Backend Server', saveUrl: 'រក្សាទុកអាសយដ្ឋាន', check: 'ពិនិត្យស្ថានភាព', connectNow: 'ភ្ជាប់គណនី', configured: 'ត្រៀមភ្ជាប់', missingConfig: 'ត្រូវរៀបចំ Server', connectionHelp: 'ភ្ជាប់តាមទំព័រអនុញ្ញាតផ្លូវការរបស់វេទិកានីមួយៗ។ App Secret ត្រូវរក្សាទុកនៅលើ Server។'
   }
 };
 
@@ -59,6 +59,9 @@ function App() {
   const [competitors, setCompetitors] = useState([]);
   const [competitorName, setCompetitorName] = useState('');
   const [competitorNotes, setCompetitorNotes] = useState('');
+  const [apiUrl, setApiUrl] = useState(localStorage.getItem('smgb-api-url') || '');
+  const [connectionStatus, setConnectionStatus] = useState(null);
+  const [connectionError, setConnectionError] = useState('');
 
   useEffect(() => {
     try {
@@ -74,6 +77,30 @@ function App() {
     localStorage.setItem('smgb-data', JSON.stringify({ metrics, schedule, campaigns, competitors }));
   }, [metrics, schedule, campaigns, competitors]);
 
+  async function checkConnections() {
+    if (!apiUrl.trim()) { setConnectionError('Please enter your backend server URL.'); return; }
+    try {
+      setConnectionError('');
+      const response = await fetch(apiUrl.replace(/\/$/, '') + '/api/status');
+      if (!response.ok) throw new Error('Server returned HTTP ' + response.status);
+      setConnectionStatus(await response.json());
+    } catch (error) { setConnectionError(error.message || 'Could not reach backend server.'); }
+  }
+  function saveApiUrl() {
+    const clean = apiUrl.trim().replace(/\/$/, '');
+    setApiUrl(clean); localStorage.setItem('smgb-api-url', clean);
+    setConnectionStatus(null); setConnectionError('');
+  }
+  function connectAccount(provider) {
+    if (!apiUrl.trim()) { setConnectionError('Enter and save the backend server URL first.'); return; }
+    window.location.href = apiUrl.replace(/\/$/, '') + '/api/oauth/' + provider + '/start';
+  }
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected'); const error = params.get('oauth_error');
+    if (connected) { setConnectionError(connected + ' authorization completed. Refresh status to verify.'); window.history.replaceState({}, '', window.location.pathname); }
+    if (error) { setConnectionError(error); window.history.replaceState({}, '', window.location.pathname); }
+  }, []);
   const totals = useMemo(() => metrics.reduce((a, m) => ({
     views: a.views + Number(m.views || 0),
     followers: a.followers + Number(m.followers || 0),
@@ -169,6 +196,24 @@ function App() {
           </div>
         </section>
 
+        <section className="panel">
+          <p className="eyebrow">ACCOUNT INTEGRATIONS</p><h2>{t.connections}</h2>
+          <p className="muted">{t.connectionHelp}</p>
+          <label className="field-label">{t.apiUrl}<input type="url" value={apiUrl} onChange={e => setApiUrl(e.target.value)} placeholder="https://your-api-service.onrender.com" /></label>
+          <div className="button-row"><button className="secondary" onClick={saveApiUrl}>{t.saveUrl}</button><button className="secondary" onClick={checkConnections}>{t.check}</button></div>
+          {connectionError && <p className="notice">{connectionError}</p>}
+          <div className="connection-grid">
+            {['tiktok','youtube','facebook'].map(provider => {
+              const info = connectionStatus?.providers?.[provider];
+              return <div className="connection-card" key={provider}>
+                <strong>{provider === 'tiktok' ? 'TikTok' : provider === 'youtube' ? 'YouTube' : 'Facebook'}</strong>
+                <span className={info?.connected ? 'connected' : 'disconnected'}>{info?.connected ? 'Connected' : info?.configured ? t.configured : t.missingConfig}</span>
+                <button className="primary" onClick={() => connectAccount(provider)}>{t.connectNow}</button>
+              </div>;
+            })}
+          </div>
+          <small className="muted">Only API-approved metrics are available. Direct publishing requires separate permissions and app review.</small>
+        </section>
         <section className="panel">
           <p className="eyebrow">CONTENT STUDIO</p><h2>{t.caption}</h2>
           <label className="field-label">{t.platform}<select value={platform} onChange={e => setPlatform(e.target.value)}><option>TikTok</option><option>YouTube</option><option>Facebook</option></select></label>
