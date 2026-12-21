@@ -81,6 +81,29 @@ async function postForm(url, values, headers = {}) {
   if (!response.ok || data.error) throw new Error(data.error_description || data.error?.message || data.error || 'OAuth request failed');
   return data;
 }
+async function ensureFresh(provider, tokens) {
+  const saved = tokens[provider];
+  if (!saved?.access_token) return null;
+  if (!saved.expires_at || saved.expires_at > Date.now() + 5 * 60 * 1000) return saved.access_token;
+  let refreshed;
+  if (provider === 'tiktok' && saved.refresh_token) {
+    refreshed = await postForm('https://open.tiktokapis.com/v2/oauth/token/', {
+      client_key: required('TIKTOK_CLIENT_KEY'), client_secret: required('TIKTOK_CLIENT_SECRET'),
+      grant_type: 'refresh_token', refresh_token: saved.refresh_token
+    });
+    refreshed = refreshed.data || refreshed;
+  } else if (provider === 'youtube' && saved.refresh_token) {
+    refreshed = await postForm('https://oauth2.googleapis.com/token', {
+      client_id: required('GOOGLE_CLIENT_ID'), client_secret: required('GOOGLE_CLIENT_SECRET'),
+      grant_type: 'refresh_token', refresh_token: saved.refresh_token
+    });
+  } else {
+    throw new Error(provider + ' authorization expired. Please reconnect this account.');
+  }
+  tokens[provider] = { ...saved, ...refreshed, expires_at: refreshed.expires_in ? Date.now() + Number(refreshed.expires_in) * 1000 : saved.expires_at };
+  writeTokens(tokens);
+  return tokens[provider].access_token;
+}
 async function getJson(url, token) {
   const response = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
   const data = await response.json();
@@ -176,17 +199,19 @@ app.get('/api/metrics', async (_req, res) => {
   const result = {};
   try {
     if (tokens.youtube?.access_token) {
-      const data = await getJson('https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet&mine=true', tokens.youtube.access_token);
+      const ytToken = await ensureFresh('youtube', tokens);
+      const data = await getJson('https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet&mine=true', ytToken);
       const channel = data.items?.[0];
       result.youtube = channel ? { channel: channel.snippet?.title, views: Number(channel.statistics?.viewCount || 0), followers: Number(channel.statistics?.subscriberCount || 0), videos: Number(channel.statistics?.videoCount || 0) } : null;
     }
     if (tokens.tiktok?.access_token) {
-      const data = await getJson('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,follower_count,likes_count,video_count', tokens.tiktok.access_token);
+      const ttToken = await ensureFresh('tiktok', tokens);
+      const data = await getJson('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,follower_count,likes_count,video_count', ttToken);
       const user = data.data?.user;
       result.tiktok = user ? { channel: user.display_name, followers: Number(user.follower_count || 0), likes: Number(user.likes_count || 0), videos: Number(user.video_count || 0) } : null;
     }
     if (tokens.facebook?.access_token) {
-      const response = await fetch('https://graph.facebook.com/' + META_VERSION + '/me/accounts?fields=name,followers_count,fan_count,access_token&access_token=' + encodeURIComponent(tokens.facebook.access_token));
+      const response = await fetch('https://graph.facebook.com/' + META_VERSION + '/me/accounts?fields=name,followers_count,fan_count&access_token=' + encodeURIComponent(tokens.facebook.access_token));
       const data = await response.json();
       if (!response.ok || data.error) throw new Error(data.error?.message || 'Facebook API request failed');
       result.facebook = (data.data || []).map(page => ({ page: page.name, followers: Number(page.followers_count || page.fan_count || 0), pageId: page.id, pageAccessToken: undefined }));
