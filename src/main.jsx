@@ -1,58 +1,226 @@
-
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
+const initialMetrics = [
+  { platform: 'TikTok', views: 0, followers: 0, posts: 0 },
+  { platform: 'YouTube', views: 0, followers: 0, posts: 0 },
+  { platform: 'Facebook', views: 0, followers: 0, posts: 0 }
+];
+
+const words = {
+  en: {
+    subtitle: 'Plan, publish and understand your social media growth.',
+    overview: 'Growth overview', views: 'Views', followers: 'Followers / subscribers',
+    posts: 'Posts', update: 'Update metrics', platform: 'Platform',
+    caption: 'Caption & hashtag assistant', topic: 'What is your video about?',
+    generate: 'Generate ideas', copy: 'Copy text', schedule: 'Video scheduler',
+    title: 'Video title', date: 'Publish date and time', add: 'Add',
+    campaigns: 'Campaign manager', campaignName: 'Campaign name', goal: 'Goal',
+    competitors: 'Competitor tracker', competitorName: 'Account / channel name',
+    notes: 'Notes', export: 'Export CSV', pdf: 'Print / save PDF',
+    upcoming: 'Scheduled content', noItems: 'Nothing added yet.',
+    demo: 'Enter your own figures. Live account data requires official platform API access.',
+    saved: 'Saved in this browser', language: 'ភាសាខ្មែរ', remove: 'Remove',
+    captionHint: 'Your caption ideas will appear here.', generated: 'Suggested caption',
+    connect: 'Not connected', status: 'Status'
+  },
+  km: {
+    subtitle: 'រៀបចំ ផ្សព្វផ្សាយ និងតាមដានកំណើនបណ្ដាញសង្គមរបស់អ្នក។',
+    overview: 'ទិដ្ឋភាពកំណើន', views: 'ចំនួនមើល', followers: 'អ្នកតាមដាន / Subscribers',
+    posts: 'ចំនួនប្រកាស', update: 'កែប្រែស្ថិតិ', platform: 'វេទិកា',
+    caption: 'ជំនួយ Caption និង Hashtag', topic: 'តើវីដេអូរបស់អ្នកនិយាយអំពីអ្វី?',
+    generate: 'បង្កើតគំនិត', copy: 'ចម្លងអត្ថបទ', schedule: 'កាលវិភាគវីដេអូ',
+    title: 'ចំណងជើងវីដេអូ', date: 'ថ្ងៃ និងម៉ោងបង្ហោះ', add: 'បន្ថែម',
+    campaigns: 'គ្រប់គ្រងយុទ្ធនាការ', campaignName: 'ឈ្មោះយុទ្ធនាការ', goal: 'គោលដៅ',
+    competitors: 'តាមដានគូប្រកួត', competitorName: 'ឈ្មោះគណនី / ឆានែល',
+    notes: 'កំណត់ចំណាំ', export: 'នាំចេញ CSV', pdf: 'បោះពុម្ព / រក្សាទុក PDF',
+    upcoming: 'មាតិកាតាមកាលវិភាគ', noItems: 'មិនទាន់មានទិន្នន័យទេ។',
+    demo: 'សូមបញ្ចូលស្ថិតិរបស់អ្នក។ ទិន្នន័យផ្ទាល់ត្រូវការភ្ជាប់ API ផ្លូវការរបស់វេទិកា។',
+    saved: 'រក្សាទុកក្នុងកម្មវិធីរុករកនេះ', language: 'English', remove: 'លុប',
+    captionHint: 'គំនិត Caption នឹងបង្ហាញនៅទីនេះ។', generated: 'Caption ស្នើ',
+    connect: 'មិនទាន់ភ្ជាប់', status: 'ស្ថានភាព'
+  }
+};
+
 function App() {
+  const [lang, setLang] = useState('km');
+  const t = words[lang];
+  const [metrics, setMetrics] = useState(initialMetrics);
+  const [topic, setTopic] = useState('');
+  const [platform, setPlatform] = useState('TikTok');
+  const [caption, setCaption] = useState('');
+  const [schedule, setSchedule] = useState([]);
+  const [videoTitle, setVideoTitle] = useState('');
+  const [publishAt, setPublishAt] = useState('');
+  const [campaigns, setCampaigns] = useState([]);
+  const [campaignName, setCampaignName] = useState('');
+  const [campaignGoal, setCampaignGoal] = useState('');
+  const [competitors, setCompetitors] = useState([]);
+  const [competitorName, setCompetitorName] = useState('');
+  const [competitorNotes, setCompetitorNotes] = useState('');
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('smgb-data') || '{}');
+      if (saved.metrics) setMetrics(saved.metrics);
+      if (saved.schedule) setSchedule(saved.schedule);
+      if (saved.campaigns) setCampaigns(saved.campaigns);
+      if (saved.competitors) setCompetitors(saved.competitors);
+    } catch (e) { console.warn('Could not load saved data', e); }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('smgb-data', JSON.stringify({ metrics, schedule, campaigns, competitors }));
+  }, [metrics, schedule, campaigns, competitors]);
+
+  const totals = useMemo(() => metrics.reduce((a, m) => ({
+    views: a.views + Number(m.views || 0),
+    followers: a.followers + Number(m.followers || 0),
+    posts: a.posts + Number(m.posts || 0)
+  }), { views: 0, followers: 0, posts: 0 }), [metrics]);
+
+  function updateMetric(index, field, value) {
+    setMetrics(old => old.map((m, i) => i === index ? { ...m, [field]: Math.max(0, Number(value) || 0) } : m));
+  }
+
+  function makeCaption() {
+    const subject = topic.trim();
+    if (!subject) {
+      setCaption(lang === 'km' ? 'សូមបញ្ចូលប្រធានបទវីដេអូជាមុនសិន។' : 'Please enter a video topic first.');
+      return;
+    }
+    const tags = subject.split(/\\s+/).filter(Boolean).slice(0, 3).map(w => '#' + w.replace(/[^\\p{L}\\p{N}_]/gu, '')).join(' ');
+    const intro = lang === 'km'
+      ? 'តោះមកស្វែងយល់អំពី ' + subject + '! ❤️\nសូមទស្សនារហូតដល់ចប់ ហើយប្រាប់មតិយោបល់របស់អ្នកនៅខាងក្រោម។'
+      : 'Let’s explore ' + subject + '! ❤️\nWatch until the end and share your thoughts in the comments.';
+    const common = platform === 'TikTok' ? '#TikTok #ForYou #LearnOnTikTok'
+      : platform === 'YouTube' ? '#YouTube #Shorts #Subscribe'
+      : '#Facebook #Reels #Follow';
+    setCaption(intro + '\n\n' + [tags, common].filter(Boolean).join(' '));
+  }
+
+  function addSchedule(e) {
+    e.preventDefault();
+    if (!videoTitle.trim() || !publishAt) return;
+    setSchedule(old => [...old, { id: Date.now(), title: videoTitle.trim(), platform, publishAt }].sort((a,b) => a.publishAt.localeCompare(b.publishAt)));
+    setVideoTitle(''); setPublishAt('');
+  }
+
+  function addCampaign(e) {
+    e.preventDefault();
+    if (!campaignName.trim()) return;
+    setCampaigns(old => [...old, { id: Date.now(), name: campaignName.trim(), goal: campaignGoal.trim() }]);
+    setCampaignName(''); setCampaignGoal('');
+  }
+
+  function addCompetitor(e) {
+    e.preventDefault();
+    if (!competitorName.trim()) return;
+    setCompetitors(old => [...old, { id: Date.now(), name: competitorName.trim(), notes: competitorNotes.trim() }]);
+    setCompetitorName(''); setCompetitorNotes('');
+  }
+
+  function exportCsv() {
+    const rows = [
+      ['Platform','Views','Followers or subscribers','Posts'],
+      ...metrics.map(m => [m.platform,m.views,m.followers,m.posts])
+    ];
+    const csv = '\\uFEFF' + rows.map(row => row.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'social-media-growth-report.csv'; a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="app">
-      <header>
+      <header className="hero">
+        <div className="topline">
+          <div className="brand-mark">SM</div>
+          <button className="language" onClick={() => setLang(lang === 'km' ? 'en' : 'km')}>{t.language}</button>
+        </div>
+        <p className="eyebrow">SOCIAL MEDIA TOOLKIT</p>
         <h1>Social Media Growth Booster</h1>
-        <p>Manage your social media growth</p>
+        <p className="hero-subtitle">{t.subtitle}</p>
+        <div className="platform-pills"><span>♪ TikTok</span><span>▶ YouTube</span><span>f Facebook</span></div>
       </header>
 
-      <section className="stats">
-        <div className="card">
-          <h3>TikTok Views</h3>
-          <h2>12,800</h2>
+      <main>
+        <section className="section-heading">
+          <div><p className="eyebrow">ANALYTICS</p><h2>{t.overview}</h2></div>
+          <span className="saved-label">● {t.saved}</span>
+        </section>
+        <div className="summary-grid">
+          <article className="summary-card purple"><span>{t.views}</span><strong>{totals.views.toLocaleString()}</strong><small>All platforms</small></article>
+          <article className="summary-card blue"><span>{t.followers}</span><strong>{totals.followers.toLocaleString()}</strong><small>All platforms</small></article>
+          <article className="summary-card orange"><span>{t.posts}</span><strong>{totals.posts.toLocaleString()}</strong><small>All platforms</small></article>
         </div>
-        <div className="card">
-          <h3>YouTube Views</h3>
-          <h2>9,400</h2>
+        <p className="notice">ℹ️ {t.demo}</p>
+
+        <section className="panel">
+          <div className="panel-title"><div><p className="eyebrow">CHANNEL DATA</p><h2>{t.update}</h2></div><span className="tag">Manual entry</span></div>
+          <div className="metric-table">
+            {metrics.map((m, i) => <div className="metric-row" key={m.platform}>
+              <strong>{m.platform}</strong>
+              <label>{t.views}<input type="number" min="0" value={m.views} onChange={e => updateMetric(i,'views',e.target.value)} /></label>
+              <label>{t.followers}<input type="number" min="0" value={m.followers} onChange={e => updateMetric(i,'followers',e.target.value)} /></label>
+              <label>{t.posts}<input type="number" min="0" value={m.posts} onChange={e => updateMetric(i,'posts',e.target.value)} /></label>
+            </div>)}
+          </div>
+        </section>
+
+        <section className="panel">
+          <p className="eyebrow">CONTENT STUDIO</p><h2>{t.caption}</h2>
+          <label className="field-label">{t.platform}<select value={platform} onChange={e => setPlatform(e.target.value)}><option>TikTok</option><option>YouTube</option><option>Facebook</option></select></label>
+          <label className="field-label">{t.topic}<textarea value={topic} onChange={e => setTopic(e.target.value)} rows="3" placeholder={t.topic} /></label>
+          <button className="primary" onClick={makeCaption}>{t.generate}</button>
+          <div className="output-box"><div className="output-head"><strong>{t.generated}</strong><button className="secondary" onClick={() => caption && navigator.clipboard?.writeText(caption)}>{t.copy}</button></div><p>{caption || t.captionHint}</p></div>
+          <small className="muted">Caption suggestions are generated locally; review hashtags and platform rules before posting.</small>
+        </section>
+
+        <section className="panel">
+          <p className="eyebrow">PUBLISHING</p><h2>{t.schedule}</h2>
+          <form onSubmit={addSchedule} className="form-grid">
+            <label className="field-label">{t.title}<input value={videoTitle} onChange={e => setVideoTitle(e.target.value)} required placeholder={t.title} /></label>
+            <label className="field-label">{t.platform}<select value={platform} onChange={e => setPlatform(e.target.value)}><option>TikTok</option><option>YouTube</option><option>Facebook</option></select></label>
+            <label className="field-label">{t.date}<input type="datetime-local" value={publishAt} onChange={e => setPublishAt(e.target.value)} required /></label>
+            <button className="primary" type="submit">{t.add}</button>
+          </form>
+          <h3 className="subheading">{t.upcoming}</h3>
+          {schedule.length === 0 ? <p className="muted">{t.noItems}</p> : schedule.map(item => <div className="list-row" key={item.id}><div><strong>{item.title}</strong><small>{item.platform} · {new Date(item.publishAt).toLocaleString()}</small></div><button className="remove" onClick={() => setSchedule(old => old.filter(x => x.id !== item.id))}>{t.remove}</button></div>)}
+        </section>
+
+        <div className="two-column">
+          <section className="panel">
+            <p className="eyebrow">PLANNING</p><h2>{t.campaigns}</h2>
+            <form onSubmit={addCampaign}>
+              <label className="field-label">{t.campaignName}<input value={campaignName} onChange={e => setCampaignName(e.target.value)} required /></label>
+              <label className="field-label">{t.goal}<input value={campaignGoal} onChange={e => setCampaignGoal(e.target.value)} /></label>
+              <button className="primary" type="submit">{t.add}</button>
+            </form>
+            {campaigns.map(c => <div className="list-row" key={c.id}><div><strong>{c.name}</strong><small>{c.goal}</small></div><button className="remove" onClick={() => setCampaigns(old => old.filter(x => x.id !== c.id))}>{t.remove}</button></div>)}
+            {campaigns.length === 0 && <p className="muted">{t.noItems}</p>}
+          </section>
+          <section className="panel">
+            <p className="eyebrow">RESEARCH</p><h2>{t.competitors}</h2>
+            <form onSubmit={addCompetitor}>
+              <label className="field-label">{t.competitorName}<input value={competitorName} onChange={e => setCompetitorName(e.target.value)} required /></label>
+              <label className="field-label">{t.notes}<input value={competitorNotes} onChange={e => setCompetitorNotes(e.target.value)} /></label>
+              <button className="primary" type="submit">{t.add}</button>
+            </form>
+            {competitors.map(c => <div className="list-row" key={c.id}><div><strong>{c.name}</strong><small>{c.notes}</small></div><button className="remove" onClick={() => setCompetitors(old => old.filter(x => x.id !== c.id))}>{t.remove}</button></div>)}
+            {competitors.length === 0 && <p className="muted">{t.noItems}</p>}
+          </section>
         </div>
-        <div className="card">
-          <h3>Facebook Views</h3>
-          <h2>7,200</h2>
-        </div>
-      </section>
 
-      <section className="card">
-        <h2>Growth Dashboard</h2>
-        <p>Track your real audience growth.</p>
-        <p>TikTok: Not connected</p>
-        <p>YouTube: Not connected</p>
-        <p>Facebook: Not connected</p>
-      </section>
-
-      <section className="card">
-        <h2>AI Caption & Hashtag</h2>
-        <textarea
-          id="topic"
-          placeholder="Enter your video topic..."
-        />
-        <button onClick={() => {
-          alert('Caption ideas coming soon!');
-        }}>
-          Generate Caption
-        </button>
-      </section>
-
-      <footer>
-        Social Media Growth Booster v1.0
-      </footer>
+        <section className="panel export-panel">
+          <div><p className="eyebrow">REPORTS</p><h2>Export & reports</h2><p className="muted">Download your entered platform metrics or print this dashboard.</p></div>
+          <div className="button-row"><button className="primary" onClick={exportCsv}>{t.export}</button><button className="secondary" onClick={() => window.print()}>{t.pdf}</button></div>
+        </section>
+      </main>
+      <footer className="footer">Social Media Growth Booster · v1.1 · Grow with real audiences</footer>
     </div>
   );
 }
 
-createRoot(document.getElementById('root'))
-  .render(<App />);
+createRoot(document.getElementById('root')).render(<App />);
