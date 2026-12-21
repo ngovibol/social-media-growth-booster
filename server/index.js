@@ -177,6 +177,14 @@ app.get('/api/oauth/:provider/callback', async (req, res) => {
       const response = await fetch(url);
       token = await response.json();
       if (!response.ok || token.error) throw new Error(token.error?.message || 'Facebook token exchange failed');
+      const longUrl = new URL('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token');
+      longUrl.searchParams.set('grant_type', 'fb_exchange_token');
+      longUrl.searchParams.set('client_id', required('META_APP_ID'));
+      longUrl.searchParams.set('client_secret', required('META_APP_SECRET'));
+      longUrl.searchParams.set('fb_exchange_token', token.access_token);
+      const longResponse = await fetch(longUrl);
+      const longToken = await longResponse.json();
+      if (longResponse.ok && longToken.access_token) token = longToken;
     }
     const allTokens = readTokens();
     allTokens[provider] = {
