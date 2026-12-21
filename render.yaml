@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: social-media-growth-booster-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm run server
+    healthCheckPath: /health
+    disk:
+      name: smgb-data
+      mountPath: /var/data
+      sizeGB: 1
