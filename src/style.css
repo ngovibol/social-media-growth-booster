@@ -90,3 +90,11 @@ textarea { resize:vertical; }
   .language,.primary,.secondary,.remove,.notice { display:none !important; }
   .hero,.panel,.summary-card { box-shadow:none; break-inside:avoid; }
 }
+
+.connection-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.connection-card { display:flex; flex-direction:column; align-items:flex-start; gap:12px; padding:16px; border:1px solid #ececf3; border-radius:14px; background:#fbfbfe; min-width:0; }
+.connection-card strong { font-size:15px; }
+.connection-card .primary { width:100%; }
+.connected { color:#16834b; font-size:12px; font-weight:700; }
+.disconnected { color:#9a6a22; font-size:12px; font-weight:700; }
+@media(max-width:760px) { .connection-grid { grid-template-columns:1fr; } }
