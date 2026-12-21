@@ -131,7 +131,40 @@ app.get('/api/oauth/:provider/callback', async (req, res) => {
     const state = verifyState(req.query.state);
     if (state.provider !== provider) throw new Error('OAuth provider mismatch');
     if (req.query.error) throw new Error(String(req.query.error_description || req.query.error));
-    const code = required('OAUTH_CODE_PLACEHOLDER'); // replaced below before deployment
+    const code = String(req.query.code || '');
+    if (!code) throw new Error('Authorization code was not returned by the provider');
+    let token;
+    if (provider === 'tiktok') {
+      token = await postForm('https://open.tiktokapis.com/v2/oauth/token/', {
+        client_key: required('TIKTOK_CLIENT_KEY'), client_secret: required('TIKTOK_CLIENT_SECRET'),
+        code, grant_type: 'authorization_code', redirect_uri: redirectUri(provider)
+      });
+      token = token.data || token;
+    } else if (provider === 'youtube') {
+      token = await postForm('https://oauth2.googleapis.com/token', {
+        code, client_id: required('GOOGLE_CLIENT_ID'), client_secret: required('GOOGLE_CLIENT_SECRET'),
+        redirect_uri: redirectUri(provider), grant_type: 'authorization_code'
+      });
+    } else if (provider === 'facebook') {
+      const url = new URL('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token');
+      url.searchParams.set('client_id', required('META_APP_ID'));
+      url.searchParams.set('client_secret', required('META_APP_SECRET'));
+      url.searchParams.set('redirect_uri', redirectUri(provider));
+      url.searchParams.set('code', code);
+      const response = await fetch(url);
+      token = await response.json();
+      if (!response.ok || token.error) throw new Error(token.error?.message || 'Facebook token exchange failed');
+    }
+    const allTokens = readTokens();
+    allTokens[provider] = {
+      access_token: token.access_token,
+      refresh_token: token.refresh_token || allTokens[provider]?.refresh_token || null,
+      expires_at: token.expires_in ? Date.now() + Number(token.expires_in) * 1000 : null,
+      token_type: token.token_type || 'Bearer',
+      connected_at: new Date().toISOString()
+    };
+    if (!allTokens[provider].access_token) throw new Error('Provider did not return an access token');
+    writeTokens(allTokens);
     res.redirect(FRONTEND_URL + '/social-media-growth-booster/?connected=' + provider);
   } catch (error) {
     res.redirect(FRONTEND_URL + '/social-media-growth-booster/?oauth_error=' + encodeURIComponent(error.message));
