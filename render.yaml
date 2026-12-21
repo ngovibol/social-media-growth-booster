@@ -10,3 +10,28 @@ services:
       name: smgb-data
       mountPath: /var/data
       sizeGB: 1
+    envVars:
+      - key: FRONTEND_URL
+        value: https://ngovibol.github.io
+      - key: API_BASE_URL
+        sync: false
+      - key: DATA_DIR
+        value: /var/data
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: STATE_SECRET
+        sync: false
+      - key: TIKTOK_CLIENT_KEY
+        sync: false
+      - key: TIKTOK_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_GRAPH_VERSION
+        value: v23.0
